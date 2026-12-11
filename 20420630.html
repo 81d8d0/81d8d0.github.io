@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>日期倒數</title>
+<meta name="claude:search" content="日期倒數計時器網頁，預設倒數到 2042 年 6 月 30 日退休。淺灰色頂部大字顯示剩餘年、天與時分秒，可設定標題、時間到訊息、日期與時間，有全螢幕、切換、主題、深色模式與時鐘按鈕。下方附使用指南，類似線上倒數日計時器。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+/* ---------- 尺寸變數：全部以視窗寬度換算 ---------- */
+:root{
+  --root:18.5vw;          /* 倒數大字基準 */
+  --ratio:.8;             /* 大螢幕時的縮小比例 */
+  --base:var(--root);
+  --info:calc(var(--base) / 5);
+  --dot:calc(var(--base) / 8);
+  --dmw:1em;              /* 每組數字最小寬度 */
+  --mh:100vh;             /* 上方區塊最小高度 */
+  --bg:#f5f5f5;           /* 上方區塊底色 */
+  --fg:rgba(0,0,0,.7);    /* 倒數數字顏色 */
+  --text:#000;            /* 一般文字 */
+  --page:#fff;            /* 頁面底色 */
+}
+@media (min-width:576px) and (min-height:576px){:root:not(.is-fs){--base:calc(var(--root) * var(--ratio))}}
+@media (min-width:575px) and (min-height:575px){:root{--mh:35vw}}
+@media (orientation:portrait) and (min-width:576px) and (max-width:1024px){:root{--mh:60vh}}
+@media (orientation:portrait) and (max-width:575px){:root{--mh:55vh}}
+:root.is-fs{--mh:100vh;--base:var(--root)}
+:root.dark-mode{--bg:#000;--fg:rgba(255,255,255,.9);--text:#fff;--page:#393E46}
+
+/* ---------- 基本 ---------- */
+*{margin:0;padding:0;box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{font-family:system-ui,-apple-system,sans-serif;overflow-x:hidden;color:var(--text);background:var(--page);transition:background .3s,color .3s}
+
+/* ---------- 上方倒數區 ---------- */
+#app{display:flex;flex-direction:column;position:relative}
+#app.pending{opacity:.3;pointer-events:none}
+.clocker{position:relative;min-height:var(--mh);display:flex;flex-direction:column;justify-content:space-evenly;background:var(--bg)}
+.clocker.settings-open{pointer-events:none;opacity:.6}
+.is-fs .clocker{height:100vh}
+@media (orientation:landscape) and (max-width:896px){.clocker{min-height:100vh}}
+
+.bar{position:relative;display:flex;justify-content:center;align-items:center;height:0;width:100%;margin:0 auto}
+.banner{position:relative;width:100%;text-align:center}
+.title{font-size:calc(var(--info) * 1.4);font-weight:700;line-height:1.5em;height:1.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (orientation:portrait){.title{font-size:calc(var(--info) * 2);padding:0 .5em}}
+.target-date{position:absolute;left:50%;transform:translate(-50%);font-size:calc(var(--info) * .9);opacity:.6;z-index:10}
+
+.cd-block{display:flex;flex-direction:column;align-items:center}
+.clock{display:flex;justify-content:center;align-items:center;direction:ltr;color:var(--fg)}
+.clock.main{position:relative}
+.clock.main>.d,.clock.main>b,.clock.main>s{font-size:var(--base);height:1em;line-height:1em;font-family:Tahoma,"Lucida Console","Helvetica Neue",sans-serif;display:flex;-webkit-user-select:none;user-select:none}
+.clock .d{min-width:var(--dmw);font-weight:700}
+.clock .d i{flex:1 1 0;text-align:center;font-style:normal}
+.clock .d i:empty{display:none}
+.clock.main>s{text-decoration:none;display:none}
+.clock.main>b{flex-direction:column;justify-content:space-evenly;align-items:center}
+.clock.main>b::before,.clock.main>b::after{content:"";font-size:var(--dot);width:1em;height:1em;margin:0 .5em;display:inline-block;background-color:currentColor;border-radius:1em}
+.clock.main>.d.days{font-size:calc(var(--base) * .7);margin-bottom:.2em;padding:0 .5em;line-height:1.5em;height:1.5em;overflow:hidden;white-space:nowrap;max-width:100vw}
+.clock.sub{position:absolute;bottom:0;transform:translateY(120%);width:100vw;height:1em;line-height:1em;font-family:monospace;font-size:calc(var(--base) / 4);font-weight:700;opacity:.7;-webkit-user-select:none;user-select:none}
+.clock.sub span{display:inline-block;min-width:1ch;text-align:center}
+.clock.sub .sp{min-width:.5ch}
+@media (max-width:768px){.clock.sub{font-size:calc(var(--base) / 3)}}
+
+/* ---------- 按鈕列 ---------- */
+.tools{position:absolute;bottom:1rem;left:50%;transform:translate(-50%);width:100%;z-index:100;display:flex;justify-content:center}
+.buttons{display:flex;gap:5px 10px;flex-wrap:wrap;justify-content:center}
+.btn{padding:.3em .5em;border:1px solid currentColor;background:var(--page);color:inherit;cursor:pointer;border-radius:4px;font-size:14px;text-decoration:none;display:inline-block;box-shadow:0 .2em 1em var(--page);vertical-align:middle}
+@media (hover:hover){.btn:hover{background:rgba(128,128,128,.2)}}
+.btn:active{transform:scale(.95)}
+.btn-sm{font-size:12px;padding:.25em .5em}
+.dark-mode .btn{color:var(--text);border-color:var(--text)}
+.theme-dd{position:relative;display:inline-block}
+.theme-menu{display:none;position:absolute;bottom:2em;left:0;background:var(--page);color:var(--text);border:1px solid #ccc;border-radius:4px;margin-bottom:5px;min-width:120px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.dark-mode .theme-menu{border-color:#555}
+.theme-dd.open .theme-menu{display:block}
+.theme-menu button{display:block;width:100%;text-align:left;padding:10px 15px;border:0;background:transparent;cursor:pointer;color:inherit;font:inherit}
+@media (hover:hover){.theme-menu button:hover{background:rgba(128,128,128,.2)}}
+@media (orientation:landscape) and (max-height:575px){
+  .tools{bottom:auto;top:.5rem}
+  .theme-menu{bottom:auto;top:100%;margin-bottom:0;margin-top:5px}
+}
+.is-fs .tools,.is-fs .settings{display:none}
+
+/* 全螢幕關閉鈕（只在橫向小螢幕出現） */
+.fs-close{display:none;position:fixed;top:1em;right:1em;width:1.5em;height:1.5em;border:none;background:rgba(0,0,0,.5);color:#fff;font-size:1.4rem;border-radius:50%;cursor:pointer;z-index:1000;opacity:0;transition:opacity .3s;pointer-events:none}
+@media (orientation:landscape) and (max-height:575px){.is-fs .fs-close{display:block;pointer-events:auto}}
+.fs-close.show{opacity:1}
+.dark-mode .fs-close{background:rgba(255,255,255,.3);color:#000}
+
+/* 手機直向提示 */
+.tip{position:absolute;font-size:1rem;top:0;color:#fff;background:#6495ed;z-index:100;display:none;width:100%;text-align:center;border-radius:.5em;padding:.5em}
+@media (orientation:portrait){.tip.show{display:inline-block}.r90{transform:rotate(90deg);display:inline-block}}
+
+/* ---------- 設定視窗 ---------- */
+.settings{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:20px;width:90%;max-width:500px;background:var(--page);color:var(--text);border:1px solid rgba(128,128,128,.3);border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.3);z-index:200}
+.settings.show{display:block}
+.settings-close{position:absolute;top:10px;right:10px;background:transparent;border:none;font-size:24px;cursor:pointer;color:var(--text);padding:0;width:30px;height:30px;line-height:30px;text-align:center;border-radius:4px}
+@media (hover:hover){.settings-close:hover{background:rgba(128,128,128,.2)}}
+.settings input:not([type=radio]){width:100%;padding:10px;margin:5px 0;border:1px solid #ccc;border-radius:4px;background:transparent;color:inherit;font-size:16px}
+.dark-mode .settings input{border-color:#555}
+.settings .radio-group{margin:10px 0}
+.settings .radio-group label{margin-left:15px}
+.settings .radio-group label:first-child{margin-left:0}
+.settings .actions{margin-top:20px;display:flex;justify-content:space-between;align-items:center}
+
+/* ---------- 匯入提示 ---------- */
+.import-prompt{display:none;background:var(--page);color:var(--text);padding:2em;border-radius:8px;max-width:400px;margin:2em auto;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.3)}
+.import-prompt.show{display:block}
+.import-message{margin-bottom:1.5em;line-height:1.6}
+.import-buttons{display:flex;gap:10px;justify-content:center;margin-bottom:1em}
+.import-btn{padding:.5em 1.5em}
+.import-warning{font-size:.85em;color:gray}
+
+/* ---------- 主題 ---------- */
+.theme-flip .title,.theme-flip .target-date,.theme-flip .clock.main>*{font-family:Teko,system-ui,sans-serif}
+.theme-flip .clock.main>b{display:none}
+.theme-flip .clock.main>s{display:flex;visibility:hidden}
+.theme-flip .clock .d{position:relative;background:#000;color:#f5f5f5;border-radius:.1em;padding:.07em .1em;min-width:2.5ch}
+.theme-flip.dark-mode .clock .d{background:#383838}
+.theme-flip .target-date{transform:translate(-50%,-50%)}
+
+:root.theme-digital{--root:22vw;--bg:gainsboro}
+:root.theme-digital.dark-mode{--bg:#2a2a2a}
+.theme-digital .title,.theme-digital .target-date,.theme-digital .clock.main>*{font-family:VT323,system-ui,monospace}
+.theme-digital .clock.main>b{display:none}
+.theme-digital .clock.main>s{display:flex;font-size:calc(var(--base) * .6);margin-bottom:.15em}
+
+:root.theme-comic{--root:21vw;--dmw:1.2em;--bg:bisque}
+:root.theme-comic.dark-mode{--fg:#000;--bg:slategray;--page:rgba(0,0,0,.8);--text:lightblue}
+.theme-comic .title,.theme-comic .target-date,.theme-comic .clock.main>*{font-family:Pacifico,system-ui,cursive;margin-top:-.3em}
+.theme-comic .clock.main>.d.days{font-size:calc(var(--base) * .6)}
+.theme-comic .clock.sub{transform:translateY(130%);text-transform:lowercase}
+.theme-comic .clock.sub span{min-width:1.1ch}
+.theme-comic .clock.main>b{display:none}
+.theme-comic .clock.main>s{display:flex;font-size:calc(var(--base) * .7);margin-bottom:0}
+.theme-comic .target-date{transform:translate(-50%,-25%)}
+
+:root.theme-led{--root:18vw;--dmw:1.4em;--bg:lightblue;--ratio:.65}
+:root.theme-led.dark-mode{--fg:red;--bg:#1a1a2e}
+.theme-led .title,.theme-led .target-date,.theme-led .clock.main>*{font-family:Quantico,system-ui,sans-serif}
+.theme-led .clock.main>b{display:none}
+.theme-led .clock.main>s{display:flex;font-size:calc(var(--base) * .7);margin-bottom:.24em;opacity:0}
+.theme-led .clock.main.colon-flash>s{opacity:1}
+
+/* ---------- 下方說明 ---------- */
+.sep{border-top:1px solid rgba(128,128,128,.3)}
+#content{margin:0 auto 3rem;max-width:800px;padding:0 1rem;display:flex;flex-direction:column;align-items:center}
+#content h2{text-align:center;margin:1.5em 0 1em;font-size:1.5em;font-weight:700}
+#content h3{margin-top:2rem;font-size:1.17em;font-weight:700}
+#content h2+h3{margin-top:0}
+.block{background-color:#f9f9f9;border-radius:.2em;padding:1.5em;box-shadow:0 .06em .2em rgba(0,0,0,.08);line-height:1.6;color:#333;margin-bottom:1em}
+.block ul{padding-left:1.5em;margin:.5em 0}
+.block li{margin:.25em 0}
+.block p{margin:.5em 0}
+.block table{width:100%;border-collapse:collapse;margin:1em 0}
+.block table td{padding:.5em;border:1px solid #ddd;vertical-align:top}
+.block table td:first-child{width:30%}
+.dark-mode .block{background-color:#2a2a2a;box-shadow:0 .06em .2em rgba(0,0,0,.2);color:#e0e0e0}
+.dark-mode .block table td{border-color:#444}
+</style>
+</head>
+<body>
+
+<div class="import-prompt" id="imp">
+ <p class="import-message">此網址包含自訂設定。是否匯入？</p>
+ <div class="import-buttons">
+  <button type="button" class="btn import-btn" id="impYes">是</button>
+  <button type="button" class="btn import-btn" id="impNo">否</button>
+ </div>
+ <p class="import-warning">僅當您信任分享此連結的人時才點擊「是」。</p>
+</div>
+
+<div id="app">
+ <div class="clocker" id="clocker">
+  <button type="button" class="fs-close" id="bFsX">✖</button>
+  <div class="bar">
+   <div class="banner">
+    <h1 class="title" id="title"></h1>
+    <div class="target-date" id="date"></div>
+   </div>
+  </div>
+  <div class="cd-block">
+   <div class="clock main" id="main">
+    <span class="d days" id="days"></span>
+    <span class="d" id="hh"><i></i><i></i></span><b id="b1"></b><s id="s1">:</s>
+    <span class="d" id="mm"><i></i><i></i></span><b id="b2"></b><s id="s2">:</s>
+    <span class="d" id="ss"><i></i><i></i></span>
+    <div class="clock sub" id="sub"></div>
+   </div>
+  </div>
+  <div class="func"></div>
+  <div class="tools">
+   <div class="buttons">
+    <button type="button" class="btn" id="bFs">全螢幕</button>
+    <button type="button" class="btn" id="bSw">切換</button>
+    <button type="button" class="btn" id="bDate">日期</button>
+    <button type="button" class="btn" id="bSet">設定</button>
+    <div class="theme-dd" id="dd">
+     <button type="button" class="btn" id="bTheme">主題 ▼</button>
+     <div class="theme-menu" id="menu">
+      <button type="button" data-t="default">預設</button>
+      <button type="button" data-t="flip">翻轉</button>
+      <button type="button" data-t="digital">數位</button>
+      <button type="button" data-t="comic">漫畫</button>
+      <button type="button" data-t="led">LED</button>
+     </div>
+    </div>
+    <button type="button" class="btn" id="bDark">深色模式</button>
+    <button type="button" class="btn" id="bClock">時鐘</button>
+   </div>
+  </div>
+  <div class="tip" id="tip"><span>📱</span> <span>➪</span> <span class="r90">📱</span> <span>將手機橫向放置以獲得更大的時鐘顯示</span></div>
+ </div>
+
+ <div class="settings" id="panel">
+  <button type="button" class="settings-close" id="bX">✖</button>
+  <div><label for="iT">倒數時的標題：</label><input type="text" id="iT" maxlength="60"></div>
+  <div><label for="iM">時間到後的標題：</label><input type="text" id="iM" maxlength="60"></div>
+  <div>
+   <label>設定倒數目標：</label>
+   <div class="radio-group">
+    <label><input type="radio" name="mode" id="rD"> <span>日期</span></label><label><input type="radio" name="mode" id="rDT"> <span>日期和時間</span></label>
+   </div>
+   <input type="date" id="iD">
+  </div>
+  <div class="actions">
+   <button type="button" class="btn btn-sm" id="bReset">重置</button>
+   <button type="button" class="btn" id="bDone">完成</button>
+  </div>
+ </div>
+</div>
+
+<div class="sep"></div>
+
+<div id="content">
+ <h2>日期倒數計時器</h2>
+ <div class="block">
+  <p>有時候你只是需要知道距離某件事發生確切還有多久。這個<strong>日期倒數計時器</strong>讓你倒數到你選擇的任何日期和時間——無論是明天下午還是六個月後。設定你的目標日期，自訂標題，然後看著計時器倒數天、小時、分鐘和秒。</p>
+  <p>人們將它用於各種事情。倒數生日派對。追蹤預產期。看著日子一天天過去直到婚禮。學生標記他們的考試日期，帶著既有動力又恐懼的心情看著倒數。有些人倒數退休，其他人則倒數下一次度假。看到時間實際在移動，會讓未來的事件感覺更具體，無論你是為此感到興奮，還是只是需要掌握截止日期。</p>
+  <p>計時器可以處理日期和具體時間，所以你可以倒數到某人生日的午夜，或者門票開賣的下午 3 點。一旦你設定好一切，你會得到一個可分享的連結，可以發送給朋友或自己留著。隨時回來，倒數都會在它應該在的地方繼續。你可以隨時編輯日期或標題——也許你的計畫改變了，或者你只是想到了一個更好的慶祝訊息，當計時器歸零時顯示。</p>
+  <p>隨著你的目標越來越近，顯示會自動調整。幾週前，你會看到天數倒數。最後一天會切換為小時和分鐘。事件前的最後幾秒鐘？它們會一秒一秒倒數。當時間到了，你的自訂訊息就會出現。在那之前，你有一個正在運行的倒數計時，可以在手機、平板電腦、電腦上運作——基本上在任何你可以打開瀏覽器的地方。不需要應用程式，不需要帳戶。只是一個直接的方法來追蹤時間，直到下一件對你重要的事情。</p>
+ </div>
+
+ <h2>指南</h2>
+ <div class="block">
+  <h3>倒數顯示</h3>
+  <p>倒數會依剩餘時間自動調整顯示方式：</p>
+  <table>
+   <tr><td><strong>≥ 24 小時</strong></td><td>5 天<br>12:34:56</td></tr>
+   <tr><td><strong>&lt; 24 小時</strong></td><td>剩餘 23:59:58<br>00:00:02 AM（本機時間）</td></tr>
+   <tr><td><strong>&lt; 1 分鐘</strong></td><td>59..58..57....3..2..1..<br>23:59:01 PM（本機時間）</td></tr>
+   <tr><td><strong>時間到！</strong></td><td>畫面會短暫閃爍<br>歡迎來到 2026！🎊🎉（可自訂）</td></tr>
+  </table>
+  <h3>主要功能</h3>
+  <ul>
+   <li><strong>智慧倒數顯示</strong>－會隨活動臨近自動從天數切換為時/分/秒</li>
+   <li><strong>可自訂標題</strong>－可設定倒數標題與時間到時的慶祝訊息</li>
+   <li><strong>全螢幕模式</strong>－活動現場顯示在螢幕或投影機最合適</li>
+   <li><strong>深色模式</strong>－任何光線環境都好看</li>
+   <li><strong>行動裝置友善</strong>－手機與平板，直向/橫向皆好用</li>
+   <li><strong>以裝置為準的計時</strong>－依你的裝置時間運作，完全在瀏覽器內執行</li>
+  </ul>
+  <h3>按鈕操作</h3>
+  <ul>
+   <li><strong>全螢幕</strong>－進入全螢幕，專注無干擾</li>
+   <li><strong>標題/設定</strong>－自訂倒數標題與慶祝訊息</li>
+   <li><strong>深色模式</strong>－切換亮/暗主題</li>
+   <li><strong>時鐘</strong>－查看全螢幕時鐘與現在時間</li>
+  </ul>
+  <h3>手機提示</h3>
+  <p>為了更佳的手機體驗，建議將手機橫放，時鐘會更大更清楚。計時器在直向與橫向皆能正常運作，按鈕位置也方便操作。</p>
+ </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const root=document.documentElement;
+const pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const KEY='date-countdown-v1';
+const DEF={title:'退休',msg:'時間到！ 🎉',date:'2042-06-30',time:'',theme:'default',dark:null,showClock:false,showDate:true};
+const FONTS={flip:'Teko:wght@400;700',digital:'VT323',comic:'Pacifico',led:'Quantico:wght@400;700'};
+const HASH_RE=/^#(.+)#(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?)$/;
+
+const el={clocker:$('clocker'),title:$('title'),date:$('date'),main:$('main'),days:$('days'),
+  hh:$('hh'),mm:$('mm'),ss:$('ss'),b1:$('b1'),b2:$('b2'),s1:$('s1'),s2:$('s2'),sub:$('sub')};
+
+let cfg,target,now=0,clockMode=false,panelOpen=false,flashed=true,pendingImport=null;
+
+/* ---------- 設定存取 ---------- */
+function normalize(c){
+  const o={...DEF,...c};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(o.date))o.date=DEF.date;
+  if(!/^\d{2}:\d{2}$/.test(o.time||''))o.time='';
+  if(o.theme!=='default'&&!FONTS[o.theme])o.theme='default';
+  o.title=String(o.title??'');o.msg=String(o.msg??'');
+  o.showClock=!!o.showClock;o.showDate=o.showDate!==false;
+  if(typeof o.dark!=='boolean')o.dark=null;
+  return o;
+}
+function readStore(){try{const c=JSON.parse(localStorage.getItem(KEY)||'null');return c&&typeof c==='object'?c:{}}catch(e){return {}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg))}catch(e){}writeHash()}
+function hashOf(c){return '#'+encodeURIComponent(c.title)+'#'+encodeURIComponent(c.msg)+'#'+c.date+(c.time?'T'+c.time:'')}
+function writeHash(){const h=hashOf(cfg);if(location.hash!==h)history.replaceState(null,'',location.pathname+location.search+h)}
+function parseHash(h){
+  const m=h.match(HASH_RE);if(!m)return null;
+  const dec=s=>{try{return decodeURIComponent(s)}catch(e){return s}};
+  const p=m[1].split('#').map(dec),[date,t]=m[2].split('T');
+  return {title:p[0]||'',msg:p[1]||'',date,time:(t||'').slice(0,5)};
+}
+const same=(a,b)=>a.title===b.title&&a.msg===b.msg&&a.date===b.date&&a.time===b.time;
+
+/* ---------- 顯示格式 ---------- */
+const isEN=()=>cfg.theme!=='default';            // 主題字型無中文字，改用英文格式
+const lang=()=>isEN()?'en':'zh-TW';
+function fmtDate(d,withTime){
+  return new Intl.DateTimeFormat(lang(),withTime?{dateStyle:'short',timeStyle:'short'}:{dateStyle:'medium'}).format(d);
+}
+function durText(y,d){
+  try{if(Intl.DurationFormat)return new Intl.DurationFormat(lang(),{style:'short'}).format({years:y,days:d})}catch(e){}
+  return isEN()
+    ?[y&&y+' '+(y===1?'yr':'yrs'),d&&d+' '+(d===1?'day':'days')].filter(Boolean).join(', ')
+    :[y&&y+' 年',d&&d+' 天'].filter(Boolean).join(' ');
+}
+function yearsDays(){
+  const a=new Date(Math.min(now,+target)),b=new Date(Math.max(now,+target));
+  let y=b.getFullYear()-a.getFullYear(),r=new Date(a);r.setFullYear(a.getFullYear()+y);
+  if(r>b){y--;r=new Date(a);r.setFullYear(a.getFullYear()+y)}
+  return {y,d:Math.floor((b-r)/864e5)};
+}
+function mkTarget(){const [y,m,d]=cfg.date.split('-').map(Number),[h,mi]=(cfg.time||'00:00').split(':').map(Number);return new Date(y,m-1,d,h,mi,0)}
+
+/* ---------- 文字自動縮小（最小 50%） ---------- */
+function fit(node){
+  if(node.hidden||!node.offsetWidth)return;
+  node.style.fontSize='';
+  const base=parseFloat(getComputedStyle(node).fontSize),min=base*.5;let s=base;
+  while(node.scrollWidth>node.clientWidth+1&&s>min){s=Math.max(min,s-1);node.style.fontSize=s+'px'}
+}
+function refit(){fit(el.title);fit(el.days)}
+
+/* ---------- 繪製 ---------- */
+function setText(node,t){if(node.textContent===t)return false;node.textContent=t;return true}
+function setDigits(span,str){span.children[0].textContent=str[0]||'';span.children[1].textContent=str[1]||''}
+function showHMS(h,m,s,full){
+  el.days.hidden=true;
+  [el.hh,el.b1,el.s1,el.mm,el.b2,el.s2].forEach(x=>x.hidden=!full);
+  el.ss.hidden=false;
+  if(full){setDigits(el.hh,h);setDigits(el.mm,m)}
+  setDigits(el.ss,s);
+}
+function setSub(text){
+  if(el.sub.dataset.t===text)return;
+  el.sub.dataset.t=text;
+  el.sub.innerHTML=[...text].map(c=>/\s/.test(c)?'<span class="sp"> </span>':'<span>'+esc(c)+'</span>').join('');
+}
+function render(){
+  const open=panelOpen?' settings-open':'';
+  if(clockMode){
+    const d=new Date(now);
+    el.clocker.className='clocker mode-countdown'+open;
+    if(setText(el.title,'時鐘'))fit(el.title);
+    el.date.hidden=false;setText(el.date,fmtDate(d,false));
+    showHMS(pad(d.getHours()),pad(d.getMinutes()),pad(d.getSeconds()),true);
+    setSub('');
+    $('bSw').hidden=$('bDate').hidden=true;
+    return;
+  }
+  const past=now>=target,diff=Math.abs(now-target),mode=diff>=864e5?'days':'countdown';
+  el.clocker.className='clocker mode-'+mode+(past?' timesup':'')+open;
+  if(setText(el.title,past?(cfg.msg||cfg.title):(cfg.title||cfg.msg)))fit(el.title);
+  el.date.hidden=!(cfg.showDate&&mode==='days');
+  setText(el.date,fmtDate(target,!!cfg.time));
+  $('bSw').hidden=$('bDate').hidden=mode==='countdown';
+  const t=Math.floor(diff/1000),H=pad(Math.floor(diff/36e5)%24),M=pad(Math.floor(diff%36e5/6e4)),S=pad(Math.floor(diff%6e4/1e3));
+  const nowStr=new Date(now).toLocaleTimeString(isEN()?'en':undefined);
+  if(mode==='days'){
+    [el.hh,el.b1,el.s1,el.mm,el.b2,el.s2,el.ss].forEach(x=>x.hidden=true);
+    const wasHidden=el.days.hidden;el.days.hidden=false;
+    const {y,d}=yearsDays();
+    if(setText(el.days,durText(y,d))||wasHidden)fit(el.days);
+    setSub(cfg.showClock?nowStr:H+':'+M+':'+S);
+  }else{
+    if(t<60)showHMS('','',String(t),false);
+    else showHMS(H,M,S,true);
+    setSub(nowStr);
+  }
+  if(past&&diff<1000&&!flashed){flashed=true;flash()}
+  if(!past)flashed=false;
+}
+function flash(){let n=0;const id=setInterval(()=>{root.classList.toggle('dark-mode');if(++n>=6)clearInterval(id)},400)}
+
+/* ---------- 外觀（主題／深色） ---------- */
+const isDark=()=>cfg.dark===null?!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches):cfg.dark;
+function loadFont(t){
+  if(!FONTS[t]||$('font-'+t))return;
+  const l=document.createElement('link');
+  l.id='font-'+t;l.rel='stylesheet';
+  l.href='https://fonts.googleapis.com/css2?family='+FONTS[t]+'&display=swap';
+  l.onload=()=>document.fonts.ready.then(refit);
+  document.head.appendChild(l);
+}
+function applyLook(){
+  [...root.classList].forEach(c=>c.startsWith('theme-')&&root.classList.remove(c));
+  if(cfg.theme!=='default'){root.classList.add('theme-'+cfg.theme);loadFont(cfg.theme)}
+  root.classList.toggle('dark-mode',isDark());
+}
+function apply(){
+  target=mkTarget();
+  flashed=now>=target;
+  applyLook();
+  el.sub.dataset.t='';el.days.textContent='';el.title.textContent='';
+  render();refit();
+}
+
+/* ---------- 計時：對齊整秒 ---------- */
+function roundNow(){const e=Date.now(),t=Math.floor(e/1000)*1000;return e-t<500?t:t+1000}
+function tick(){
+  now=roundNow();render();
+  if(cfg.theme==='led'){el.main.classList.add('colon-flash');setTimeout(()=>el.main.classList.remove('colon-flash'),500)}
+  setTimeout(tick,Math.max(10,now+1000-Date.now()));
+}
+
+/* ---------- 設定視窗 ---------- */
+function fillPanel(){
+  $('iT').value=cfg.title;$('iM').value=cfg.msg;
+  const dt=!!cfg.time;$('rD').checked=!dt;$('rDT').checked=dt;
+  const i=$('iD');i.type=dt?'datetime-local':'date';i.value=dt?cfg.date+'T'+cfg.time:cfg.date;
+}
+function setPanel(open){panelOpen=open;$('panel').classList.toggle('show',open);if(open)fillPanel();render()}
+$('bSet').addEventListener('click',()=>setPanel(!panelOpen));
+$('bX').addEventListener('click',()=>setPanel(false));
+$('bDone').addEventListener('click',()=>setPanel(false));
+$('panel').addEventListener('click',e=>e.stopPropagation());
+$('iT').addEventListener('input',e=>{cfg.title=e.target.value;save();render()});
+$('iM').addEventListener('input',e=>{cfg.msg=e.target.value;save();render()});
+$('iD').addEventListener('change',e=>{
+  const v=e.target.value;if(!v)return;
+  if(e.target.type==='date'){cfg.date=v;cfg.time=''}
+  else{const [d,t]=v.split('T');cfg.date=d;cfg.time=(t||'00:00').slice(0,5)}
+  save();apply();
+});
+function onMode(){cfg.time=$('rDT').checked?(cfg.time||'00:00'):'';save();apply();fillPanel()}
+$('rD').addEventListener('change',onMode);$('rDT').addEventListener('change',onMode);
+$('bReset').addEventListener('click',()=>{
+  if(!confirm('確定要重置為預設設定嗎？'))return;
+  cfg=normalize({theme:cfg.theme,dark:cfg.dark});save();apply();setPanel(false);
+});
+
+/* ---------- 按鈕 ---------- */
+$('bSw').addEventListener('click',()=>{cfg.showClock=!cfg.showClock;save();render()});
+$('bDate').addEventListener('click',()=>{cfg.showDate=!cfg.showDate;save();render()});
+el.title.addEventListener('click',()=>{if(!clockMode&&el.clocker.classList.contains('mode-days')){cfg.showDate=!cfg.showDate;save();render()}});
+el.sub.addEventListener('click',()=>{if(!clockMode&&el.clocker.classList.contains('mode-days')){cfg.showClock=!cfg.showClock;save();render()}});
+$('bTheme').addEventListener('click',()=>$('dd').classList.toggle('open'));
+$('menu').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  cfg.theme=b.dataset.t;save();apply();$('dd').classList.remove('open');
+});
+$('bDark').addEventListener('click',e=>{cfg.dark=!root.classList.contains('dark-mode');save();applyLook();e.currentTarget.blur()});
+$('bClock').addEventListener('click',()=>{clockMode=!clockMode;$('bClock').textContent=clockMode?'倒數':'時鐘';apply()});
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.theme-dd'))$('dd').classList.remove('open');
+  if(panelOpen&&!e.target.closest('.settings')&&!e.target.closest('.btn'))setPanel(false);
+});
+
+/* ---------- 全螢幕 ---------- */
+const fsElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const canFS=!!(root.requestFullscreen||root.webkitRequestFullscreen);
+let wakeLock=null,fsTimer=0;
+async function wake(on){
+  try{
+    if(on&&'wakeLock' in navigator&&!wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>{wakeLock=null})}
+    else if(!on&&wakeLock){await wakeLock.release();wakeLock=null}
+  }catch(e){}
+}
+function setFS(on){
+  root.classList.toggle('is-fs',on);wake(on);
+  if(on)scrollTo(0,0);
+  requestAnimationFrame(refit);
+}
+async function toggleFS(){
+  const on=root.classList.contains('is-fs');
+  if(!canFS){setFS(!on);return}
+  try{
+    if(fsElement())await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+    else await (root.requestFullscreen||root.webkitRequestFullscreen).call(root);
+  }catch(e){setFS(!on)}
+}
+$('bFs').addEventListener('click',e=>{toggleFS();e.currentTarget.blur()});
+$('bFsX').addEventListener('click',toggleFS);
+['fullscreenchange','webkitfullscreenchange'].forEach(t=>document.addEventListener(t,()=>setFS(!!fsElement())));
+['mousemove','touchstart'].forEach(t=>document.addEventListener(t,()=>{
+  if(!root.classList.contains('is-fs'))return;
+  $('bFsX').classList.add('show');clearTimeout(fsTimer);fsTimer=setTimeout(()=>$('bFsX').classList.remove('show'),5000);
+},{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&root.classList.contains('is-fs'))wake(true)});
+
+/* ---------- 手機直向提示 ---------- */
+let tipTimer=0;
+function checkTip(){
+  const portrait=innerHeight>innerWidth,small=innerWidth<=575||innerHeight<=575;
+  clearTimeout(tipTimer);
+  if(portrait&&small){$('tip').classList.add('show');tipTimer=setTimeout(()=>$('tip').classList.remove('show'),5000)}
+  else $('tip').classList.remove('show');
+}
+let rzTimer=0;
+addEventListener('resize',()=>{clearTimeout(rzTimer);rzTimer=setTimeout(()=>{checkTip();refit()},100)});
+
+/* ---------- 網址匯入 ---------- */
+function askImport(h){pendingImport=h;$('app').classList.add('pending');$('imp').classList.add('show')}
+function closeImport(){pendingImport=null;$('app').classList.remove('pending');$('imp').classList.remove('show')}
+$('impYes').addEventListener('click',()=>{Object.assign(cfg,pendingImport);closeImport();save();apply()});
+$('impNo').addEventListener('click',()=>{closeImport();writeHash()});
+addEventListener('hashchange',()=>{const h=parseHash(location.hash);if(h&&!same(h,cfg))askImport(h)});
+
+/* ---------- 啟動 ---------- */
+cfg=normalize(readStore());
+const qTheme=new URLSearchParams(location.search).get('theme');
+if(qTheme&&(qTheme==='default'||FONTS[qTheme]))cfg.theme=qTheme;
+now=roundNow();
+apply();
+checkTip();
+const h0=parseHash(location.hash);
+if(h0&&!same(h0,cfg))askImport(h0);else writeHash();
+setTimeout(tick,1000-Date.now()%1000);
+}
+</script>
+</body>
+</html>
