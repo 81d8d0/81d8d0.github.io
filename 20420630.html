@@ -37,7 +37,6 @@ body{font-family:system-ui,-apple-system,sans-serif;overflow-x:hidden;color:var(
 
 /* ---------- 上方倒數區 ---------- */
 #app{display:flex;flex-direction:column;position:relative}
-#app.pending{opacity:.3;pointer-events:none}
 .clocker{position:relative;min-height:var(--mh);display:flex;flex-direction:column;justify-content:space-evenly;background:var(--bg)}
 .clocker.settings-open{pointer-events:none;opacity:.6}
 .is-fs .clocker{height:100vh}
@@ -107,14 +106,6 @@ body{font-family:system-ui,-apple-system,sans-serif;overflow-x:hidden;color:var(
 .settings .radio-group label:first-child{margin-left:0}
 .settings .actions{margin-top:20px;display:flex;justify-content:space-between;align-items:center}
 
-/* ---------- 匯入提示 ---------- */
-.import-prompt{display:none;background:var(--page);color:var(--text);padding:2em;border-radius:8px;max-width:400px;margin:2em auto;text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.3)}
-.import-prompt.show{display:block}
-.import-message{margin-bottom:1.5em;line-height:1.6}
-.import-buttons{display:flex;gap:10px;justify-content:center;margin-bottom:1em}
-.import-btn{padding:.5em 1.5em}
-.import-warning{font-size:.85em;color:gray}
-
 /* ---------- 主題 ---------- */
 .theme-flip .title,.theme-flip .target-date,.theme-flip .clock.main>*{font-family:Teko,system-ui,sans-serif}
 .theme-flip .clock.main>b{display:none}
@@ -164,15 +155,6 @@ body{font-family:system-ui,-apple-system,sans-serif;overflow-x:hidden;color:var(
 </style>
 </head>
 <body>
-
-<div class="import-prompt" id="imp">
- <p class="import-message">此網址包含自訂設定。是否匯入？</p>
- <div class="import-buttons">
-  <button type="button" class="btn import-btn" id="impYes">是</button>
-  <button type="button" class="btn import-btn" id="impNo">否</button>
- </div>
- <p class="import-warning">僅當您信任分享此連結的人時才點擊「是」。</p>
-</div>
 
 <div id="app">
  <div class="clocker" id="clocker">
@@ -291,7 +273,7 @@ const HASH_RE=/^#(.+)#(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?)?)$/;
 const el={clocker:$('clocker'),title:$('title'),date:$('date'),main:$('main'),days:$('days'),
   hh:$('hh'),mm:$('mm'),ss:$('ss'),b1:$('b1'),b2:$('b2'),s1:$('s1'),s2:$('s2'),sub:$('sub')};
 
-let cfg,target,now=0,clockMode=false,panelOpen=false,flashed=true,pendingImport=null;
+let cfg,target,now=0,clockMode=false,panelOpen=false,flashed=true;
 
 /* ---------- 設定存取 ---------- */
 function normalize(c){
@@ -513,22 +495,19 @@ function checkTip(){
 let rzTimer=0;
 addEventListener('resize',()=>{clearTimeout(rzTimer);rzTimer=setTimeout(()=>{checkTip();refit()},100)});
 
-/* ---------- 網址匯入 ---------- */
-function askImport(h){pendingImport=h;$('app').classList.add('pending');$('imp').classList.add('show')}
-function closeImport(){pendingImport=null;$('app').classList.remove('pending');$('imp').classList.remove('show')}
-$('impYes').addEventListener('click',()=>{Object.assign(cfg,pendingImport);closeImport();save();apply()});
-$('impNo').addEventListener('click',()=>{closeImport();writeHash()});
-addEventListener('hashchange',()=>{const h=parseHash(location.hash);if(h&&!same(h,cfg))askImport(h)});
+/* ---------- 網址設定：直接套用 ---------- */
+function loadHash(){const h=parseHash(location.hash);if(h&&!same(h,cfg)){Object.assign(cfg,h);return true}return false}
+addEventListener('hashchange',()=>{if(loadHash()){save();apply()}});
 
 /* ---------- 啟動 ---------- */
 cfg=normalize(readStore());
 const qTheme=new URLSearchParams(location.search).get('theme');
 if(qTheme&&(qTheme==='default'||FONTS[qTheme]))cfg.theme=qTheme;
+loadHash();
+save();
 now=roundNow();
 apply();
 checkTip();
-const h0=parseHash(location.hash);
-if(h0&&!same(h0,cfg))askImport(h0);else writeHash();
 setTimeout(tick,1000-Date.now()%1000);
 }
 </script>
